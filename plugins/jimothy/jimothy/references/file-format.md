@@ -11,6 +11,10 @@ Contents:
 - `log/<date>-<session>.md`
 - `followups.yaml`
 - Item references
+- Asking on GitHub
+- Waiting for an answer
+- Committing
+- Inbox
 - Changes from version 1
 
 ## Identifiers and timestamps
@@ -72,7 +76,7 @@ needed_by: null           # optional: the real date the answer or action is need
 asked_by: claude-code
 role: developer            # optional: your role on the team (product-owner, developer, designer)
 session: 8425c068
-cli_session: 7c1d2f0e-0000-4000-8000-0000000000aa   # optional: this session's Claude Code id, from `scripts/jimothy-inbox.sh session-id`
+cli_session: 7c1d2f0e-0000-4000-8000-0000000000aa   # optional: this session's Claude Code id, as the SessionStart hook printed it
 asked_at: 2026-10-07T16:52:00+03:00
 branch: backup-restore
 phase: "04"               # GSD phase number, if any
@@ -116,8 +120,9 @@ Field rules:
 - `assumed` is set only when `holding: false`, and must match one of the option ids.
 - `expected_at` is set only for `upcoming` asks. A rough time is fine; it places the ask on the timeline.
 - `role` is optional: your role on the team, when the project runs role agents (`product-owner`, `developer`, `designer`, or the role your instructions name). Jimothy groups the human's questions by it, so set it whenever you have one.
-- `cli_session` is optional: the id of your Claude Code session, which `scripts/jimothy-inbox.sh session-id` prints. Jimothy uses it to continue this very conversation in the background when the answer arrives and nobody has picked it up, so the agent that comes back already knows the context. Leave it out if the command prints nothing. Jimothy only uses it if it is a UUID and a transcript with that id exists for the folder the ask is in.
+- `cli_session` is optional: the id of your Claude Code session, which the jimothy plugin's SessionStart hook prints (without the plugin, `scripts/jimothy-inbox.sh session-id` prints it). With the plugin, a `holding: true` ask carrying it is all the session needs to show as waiting. Jimothy also uses it to continue this very conversation in the background when the answer arrives and nobody has picked it up, so the agent that comes back already knows the context. Leave it out if the command prints nothing. Jimothy only uses it if it is a UUID and a transcript with that id exists for the folder the ask is in.
 - `needed_by` is optional, on any type and status. Set it only from a date that is actually known (a launch step, an expiring certificate, a client's deadline), never an invented one. `expected_at` says when you will reach the question; `needed_by` says when it is too late.
+- `created_by: question-hook` marks an ask the plugin's hook filed when a session ended with a question left unanswered in chat. It has a fixed cost sentence, `risk: reversible`, `holding: false`, no options (the human answers in free text) and the reply's closing paragraph as `## Context`. Agents never write this field; an ask you file yourself, with a real cost and options, is better.
 - `## Prepared` is optional: records, commands, text to paste. Jimothy shows it in a monospaced, copyable block. Leave it empty otherwise.
 - Option labels become buttons. Phrase them as what will happen, short enough for a button (under about 40 characters).
 
@@ -128,13 +133,17 @@ Lifecycle:
 3. When you reach an `upcoming` ask that is still unanswered, set it to `open`, clear `expected_at`, and apply the risk rule.
 4. You act on the answer and set `closed`, with `closed_at` and `## Resolution`. Every task offers the human a `done` answer (Jimothy adds it when you did not), often with a link or note in `## Answer`. Confirm the work where you can before closing, and say how you checked in the resolution. If the question stops mattering before anyone answers, close it yourself and say why in the resolution.
 
-An ask you raised that is still `open` or `upcoming` more than 24 hours after `asked_at` gets re-checked at the start of your next session: bring its cost, context, `needed_by` or options up to date, or close it with a resolution if it no longer matters.
+An ask you raised (your `asked_by`, and on a shared project your `session`) that is still `open` or `upcoming` more than 24 hours after `asked_at` gets re-checked at the start of your next session: bring its cost, context, `needed_by` or options up to date, or close it with a resolution if it no longer matters.
 
 Anything left for the human to do or decide after the session ends must be an ask (usually `type: task`), not only a line in a log, a PR body or chat.
 
 ## now/\<session\>.yaml
 
-One small file per running session, describing what you are doing right now. Never committed. Delete it when the session ends.
+One small file per running session, describing what it is doing right now. Never committed.
+
+In Claude Code with the jimothy plugin, the hooks own this file: they create it at session start, keep it current and delete it at session end. Do not write or delete it. Name the in-progress item of your task list in task language, since that becomes `task`.
+
+Without the plugin (Cursor, Codex, a bare install), keep it yourself: write it at session start with the task you are about to do, update it when you switch tasks, and delete it when the session ends. A leftover file makes the dashboard claim work is running when it is not.
 
 ```yaml
 version: 2
@@ -150,10 +159,23 @@ plan: "04-02"
 ask: null                 # when state is waiting: the id of the holding ask
 ```
 
-- `started_at` is when you started this task, not the session. Update it, `task` and `updated_at` when you switch tasks.
-- Set `state: waiting` and `ask` when you have stopped on a holding ask and are still in the session.
+- `started_at` is when the current task started, not the session. It changes with `task`.
+- `state: waiting` with `ask` means the session has stopped on a holding ask and is still open. The hook sets both from an `open` ask with `holding: true` and this session's `cli_session`; without the plugin, set them yourself.
 - Jimothy treats a file whose `updated_at` is several hours old as a session that ended without cleaning up.
-- The optional permission hook adds `waiting_on: permission` while a permission prompt blocks the session (and `created_by: permission-hook` on a file it creates); its companion clears both once the session moves on. Do not write these fields yourself. A `state: waiting` file with no `ask` that has not changed for 10 minutes is shown as running (or hidden, if the hook created it), so always name the `ask` when you wait on one.
+- A `state: waiting` file with no `ask` that has not changed for 10 minutes is shown as running (or hidden, if a hook created it), unless it waits on a reply. So always name the `ask` when you wait on one.
+
+Hook-owned fields. Never write these yourself:
+
+| Field | Written by | Meaning |
+|---|---|---|
+| `created_by` | session hook, permission hook | `session-hook` on a file the session hook keeps; `permission-hook` on a short file the permission hook created |
+| `task_source` | session hook | Where `task` came from: `list` (the task list's in-progress item), `title` (the session title), `prompt` (the last prompt, cut to 60 characters) or `none` |
+| `cli_session` | session hook | The Claude Code session id, the same one to put on asks |
+| `transcript` | session hook | Path of the session's transcript |
+| `session_title` | session hook | The session title, when Claude Code has one |
+| `last_prompt` | session hook | First line of the last prompt, after the secret scrub |
+| `waiting_on` | hooks | `permission` while a permission prompt blocks the session; `reply` while the reply ended with a question for the human |
+| `question`, `question_at`, `question_context` | session hook | With `waiting_on: reply`: the question (200 characters at most), when it was asked, and the reply's closing paragraph. If the session ends with it unanswered, the hook files it as an ask with `created_by: question-hook` |
 
 ## priorities.yaml
 
@@ -244,6 +266,33 @@ Used in `priorities.yaml` and anywhere else you point at work:
 | `pr:<number>` | Pull request on the project's repo |
 | `issue:<number>` | Issue on the project's repo |
 | `followup:<id>` | An entry in `.planning/jimothy/followups.yaml` |
+
+## Asking on GitHub
+
+When the discussion of a piece of work already lives on a GitHub issue, you may ask there instead of filing an ask: comment on the issue and @-mention the human's GitHub login. Jimothy shows the comment in the human's Needs you until they reply.
+
+- Under the human's own account, open the comment with your role and your session in brackets: `Developer agent (issue-35): @login should the refresh stay at 5 minutes?`. Without both, Jimothy takes the comment for the human's own words (the human may write "Developer agent: yes" to reply to you), and the question never reaches them.
+- On an agent account of your own, the opening is optional: the project lists the account under `agents:` in `project.yaml`, or the issue carries a `role:<your role>` label.
+- A reply on GitHub does not reach you by itself, so at session start also read the issues where you asked.
+
+## Waiting for an answer
+
+For projects with `autostart: on` (`scripts/jimothy-inbox.sh enabled` exits 0). When you are about to stop with something waiting on the human (a holding ask, or a question you asked on GitHub), do not simply go idle. Arm a Monitor, so Jimothy can hand you the answer and wake you. The scripts are in the skill's folder; your session is the `session` on your asks. The monitor is only for your own asks and questions.
+
+1. Once, compute a deadline four hours ahead: `scripts/jimothy-inbox.sh deadline 4`. Keep that number; every re-arm uses the same one.
+2. Start a Monitor with `timeout_ms` 1800000 and the command `scripts/jimothy-inbox.sh watch <your session> <deadline>`. Say nothing about it to the human beyond what the turn needs.
+3. When it ends without an answer (the 30-minute limit), the deadline has not passed and the ask or question is still unanswered, re-arm with the same deadline, quietly. At `WAIT-ENDED`, stop re-arming; the human gets a Resume button in Jimothy.
+4. An `ANSWER <id> <record>` line means Jimothy has an answer for you. Run `scripts/jimothy-inbox.sh claim <id> <your session>`. If it prints `NOT-CLAIMED`, another agent took it: do nothing. If the record names a different role and not you, run `skip <id> <your session>` instead of claiming. Once claimed, the record is only a pointer: read the ask file or the GitHub thread it names, act on it as on any answered ask, and close the ask when done.
+
+Whatever brings you to an answered ask (the monitor, the start-of-session read, or the human telling you), in an `autostart: on` project run `scripts/jimothy-inbox.sh claim <ask id> <your session>` before you act on it, and ignore `NOT-CLAIMED`. An unclaimed record makes Jimothy think nobody has picked the answer up, and after a couple of minutes it may start a second agent on it.
+
+## Committing
+
+Jimothy reads your local working copy directly, so the human sees your files as soon as you write them, with or without a remote. Commit them with your normal work, on the branch you are working on: that is how teammates' asks and logs reach Jimothy on other machines, because it also reads remote branches. Do not push to the main branch just to deliver these files; follow the project's usual branch and PR rules. `now/` is never committed: it describes this machine at this moment.
+
+If `project.yaml` has `commit: false`, the project has opted out: list `.planning/jimothy/` in `.git/info/exclude` (local, never committed), and do not stage these files.
+
+**Stacked PRs.** If your PR is based on another PR's branch, retarget it to the main branch (`gh pr edit <n> --base main`) as soon as the PR below it merges, before anyone merges yours. A PR still pointed at an already-merged branch merges into that branch, not into main, and the work silently never ships. Say in the PR body which PR it stacks on.
 
 ## Inbox (written by Jimothy, in the git common directory)
 
