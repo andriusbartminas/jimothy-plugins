@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code PostToolUse / UserPromptSubmit / Stop hook: undo jimothy-permission-now.sh once the
+# Claude Code PostToolUse hook: undo jimothy-permission-now.sh once the
 # session has moved on, so the board does not keep a "Waiting on permission" pill.
 # Installed by the jimothy Claude Code plugin, or by hand with skill/jimothy/hooks/install.sh
 # Touches only this session's now/ file: deletes it when the permission hook created it, or sets
@@ -50,6 +50,8 @@ if field("state") != "waiting":
     sys.exit(0)
 
 created_by_hook = field("created_by") == "permission-hook" or field("task") == "Waiting on permission"
+if not created_by_hook and field("waiting_on") != "permission":
+    sys.exit(0)   # not a permission wait (a reply wait, or holding on an ask); not ours to clear
 holding_on_ask = field("ask") not in ("", "null", "~")
 
 if created_by_hook and not holding_on_ask:

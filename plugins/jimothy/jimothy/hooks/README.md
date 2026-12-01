@@ -1,10 +1,10 @@
 # Jimothy Claude Code hooks
 
-When Claude Code is blocked on a permission prompt, this hook sets
-`.planning/jimothy/now/<session>.yaml` to `state: waiting` so the dashboard
-shows the project as waiting instead of still "running".
+These hooks keep `.planning/jimothy/now/<session>.yaml` for every Claude Code session, so the
+dashboard shows what each session is doing and when it waits, without the agent writing that file.
+When Claude Code is blocked on a permission prompt, one of them sets the file to `state: waiting`.
 
-It never approves or denies the permission. Peon-ping and other hooks can keep
+None of them approves or denies a permission. Peon-ping and other hooks can keep
 running on the same event.
 
 ## Install
@@ -17,13 +17,35 @@ Without the plugin, from a source checkout:
 ./skill/jimothy/hooks/install.sh
 ```
 
-Then merge the printed `PermissionRequest`, `PostToolUse`, `UserPromptSubmit` and `Stop` entries
+Then merge the printed `SessionStart`, `PermissionRequest`, `PostToolUse`, `UserPromptSubmit`, `Stop` and `SessionEnd` entries
 into `~/.claude/settings.json`. Where an event already has entries, add these to its list.
 
 Self-test: `./skill/jimothy/hooks/test-hooks.sh` runs every hook against synthetic stdin JSON in a
 throwaway folder.
 
-## Behaviour
+## Session file (SessionStart, UserPromptSubmit, Stop, SessionEnd)
+
+`jimothy-session.sh` owns `now/<session_id>.yaml` for the session; agents must not write or delete it.
+
+- SessionStart creates or refreshes it (`created_by: session-hook`, `state: running`, `task`,
+  `task_source`, `started_at`, `updated_at`, `branch`, `cli_session`, `transcript`); a resumed session
+  keeps its task and `started_at`. It writes `now/.gitignore` (`*`) if missing, deletes other
+  `session-hook` files whose transcript and file have been quiet for 6 hours (never a file without that
+  tag), and prints the session id to use as `cli_session` on asks.
+- UserPromptSubmit (async) records the first line of the prompt as `last_prompt` and clears a pending question.
+- Stop refreshes `task`, `updated_at` and `branch` (and `started_at` when the task changes). It sets
+  `state: waiting` and `ask: <id>` while an `open` ask with `holding: true` names this session as
+  `cli_session`, otherwise `state: running`, and clears a permission wait. It also records a buried
+  question (below).
+- SessionEnd files a question still pending as an ask (below), then deletes the file. It reads no transcript and runs no git, so it stays fast.
+
+The task is the in-progress item of the session's task list (TodoWrite, TaskCreate/TaskUpdate, or the
+desktop app's plan), read from the last 8 MB of the transcript; else the session title; else the
+prompt, cut to 60 characters; else `Working`. `task_source` says which (`list`, `title`, `prompt`,
+`none`). Text that looks like a secret (`ghp_`, `sk-`, `AKIA`, `token=`, 32+ base64 or hex characters
+and similar) is never stored: such a prompt gives the task `Working`.
+
+## Permission waits
 
 - Skips repos without `.planning/jimothy/`
 - Updates an existing `now/` file for the session when possible, tagging it `waiting_on: permission`
@@ -32,8 +54,10 @@ throwaway folder.
 
 ## Clearing the wait
 
-`jimothy-permission-clear.sh` runs on `PostToolUse` (the approved tool has run), `UserPromptSubmit`
-(you typed, often after denying) and `Stop` (the reply ended). For the same session id it:
+`jimothy-permission-clear.sh` runs on `PostToolUse` (the approved tool has run); the session hook
+clears a permission wait on `UserPromptSubmit` (you typed, often after denying) and `Stop` (the reply
+ended). It acts only on a permission wait (`waiting_on: permission`, or a file the permission hook
+created), never on another kind of wait. For the same session id it:
 
 - deletes the `now/` file the permission hook created;
 - sets `state: running` on an agent's own file that the hook marked waiting, keeping its task;
@@ -47,14 +71,21 @@ file with no `ask` that has not changed for 10 minutes (neither `updated_at` nor
 stale. A file the hook created is hidden; an agent's file shows as running. A real permission prompt
 left unanswered for over 10 minutes therefore drops off the board too, though the session still shows it.
 
-## No buried questions (Stop)
+## No buried questions (Stop, SessionEnd)
 
-`jimothy-no-buried-question.sh` runs when Claude Code is about to end its reply. If the reply's
-last paragraph ends with a question for the human and the turn did not use `AskUserQuestion`, it
-blocks once with a reason: ask it with `AskUserQuestion` (two to four options, recommendation
-first), or file a Jimothy ask if the answer will not come in this session.
+At Stop, `jimothy-session.sh` checks the reply (`last_assistant_message`, else the transcript). If its
+last paragraph ends with a question for the human and the turn did not use `AskUserQuestion`, it:
 
-- Only in projects with `.planning/jimothy/`
-- Never blocks twice in a row (`stop_hook_active`), so a rhetorical question costs one extra turn at most
-- Code blocks are ignored; questions earlier in the reply are fine
-- Exits 0 on any error, so a broken transcript never stops a session
+- records it in the session file: `state: waiting`, `waiting_on: reply`, `question` (200 characters at
+  most), `question_at`, and the closing paragraph as `question_context`;
+- blocks once with a reason: ask it with `AskUserQuestion` (two to four options, recommendation first),
+  or file a Jimothy ask if the answer will not come in this session. Never twice in a row
+  (`stop_hook_active`), so a rhetorical question costs one extra turn at most.
+
+A later reply that no longer ends with a question, or a new prompt from you, clears the record. If the
+session ends with it still there (SessionEnd, or the SessionStart sweep after a crash) and the session
+filed no ask after `question_at`, the hook writes `asks/<YYYYMMDD-HHMM>-<slug>.md`: `type: decision`,
+`risk: reversible`, `holding: false`, no options, `created_by: question-hook`, a fixed cost sentence and
+the closing paragraph as `## Context`. It is created with `O_EXCL` (`-2`, `-3` on a clash) and never
+through a symlinked `asks/` folder or file. Code blocks are ignored, questions earlier in the reply are
+fine, and question text is stored only after the secret scrub (token-shaped runs become `[removed]`).
