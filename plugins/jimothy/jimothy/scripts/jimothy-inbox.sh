@@ -64,13 +64,16 @@ case "$cmd" in
 
   deadline)
     hours="${2:-4}"
-    echo $(( $(date +%s) + hours * 3600 ))
+    # Arithmetic evaluates names and $(...) inside its operands, so only digits may reach it.
+    case "$hours" in '' | *[!0-9]*) echo "INVALID hours: use a whole number" >&2; exit 2 ;; esac
+    echo $(( $(date +%s) + 10#$hours * 3600 ))
     ;;
 
   watch)
     session="${2:?session}"
     deadline="${3:?deadline (epoch seconds)}"
     require_name session "$session"
+    case "$deadline" in '' | *[!0-9]*) echo "INVALID deadline: use epoch seconds" >&2; exit 2 ;; esac
     inbox=$(inbox_dir) || { echo "WAIT-ENDED not a git checkout"; exit 0; }
     # Skip lists only matter while an agent keeps waiting; drop the ones nobody has touched for a day.
     find "$inbox" -maxdepth 1 -name 'skipped.*' -mmin +1440 -exec rm -f {} + 2>/dev/null
@@ -79,11 +82,14 @@ case "$cmd" in
       for f in "$inbox"/*.json; do
         [ -e "$f" ] || continue
         id=$(basename "$f" .json)
-        case "$seen" in *" $id "*) continue ;; esac
+        # Keyed on the modification time too, so a record rewritten under the same id is reported again.
+        # shortcut: one-second mtime, so a rewrite within the same second is missed; key on content if that bites.
+        key="$id@$(stat -f %m "$f" 2>/dev/null)"
+        case "$seen" in *" $key "*) continue ;; esac
         if [ -f "$inbox/skipped.$session" ] && grep -Fxq "$id" "$inbox/skipped.$session"; then continue; fi
         record_session_value=$(record_session "$f")
         if [ -n "$record_session_value" ] && [ "$record_session_value" != "$session" ]; then continue; fi
-        seen="$seen$id "
+        seen="$seen$key "
         echo "ANSWER $id $(tr -d '\n' < "$f")"
       done
       sleep 5
