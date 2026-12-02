@@ -2,6 +2,8 @@
 
 The exact shape of every file in `.planning/jimothy/`. Jimothy parses these files, so field names and allowed values matter. Unknown fields are ignored, so you may add extra fields, but never rename these ones.
 
+Where Jimothy's tools are available, `jimothy_ask`, `jimothy_close_ask` and `jimothy_log` write asks and logs in this format for you (SKILL.md, "Jimothy's tools"). This reference is what they write, and the rules to follow by hand without them.
+
 Contents:
 - Identifiers and timestamps
 - `project.yaml`
@@ -46,7 +48,10 @@ links:                  # optional; any of these
 autostart: off          # optional: off | on. Whether Jimothy wakes agents itself when the human answers; the human sets it
 agents:                 # optional; agent GitHub logins and the role each asks as
   sh-atlas-dev: developer
-  sh-atlas-design: designer
+  sh-atlas-design: { role: designer, sponsor: alice }   # map form: the person whose agent it is
+owner_login: your-login   # team projects: whose priorities these are, and who gets un-addressed asks
+people: [your-login, alice]   # team projects: the humans who work here
+coordinator: sh-atlas-dev       # optional: the owner's coordinator agent; must be an account the owner sponsors
 ```
 
 Only set `ship_at` from a date someone actually stated (a roadmap, a brief, the user). Jimothy compares it with progress to show "on track" or "2h behind", so an invented date is worse than none.
@@ -54,6 +59,8 @@ Only set `ship_at` from a date someone actually stated (a roadmap, a brief, the 
 `autostart` is the human's setting. Do not change it. With `off`, an answered ask or GitHub question shows a Resume button in Jimothy, which opens a new session with the prompt filled in. With `on`, Jimothy also writes the answer to the inbox for agents that are still open and, if nobody claims it within a couple of minutes and nobody is working in the project, starts an agent in the background in the checkout the ask is in, with limited permissions and as the agent account. That last step needs the human's own switch for the project in Jimothy's settings (not this file, which agents can edit) and a finished setup, and is described in `docs/design/background-resume.md`.
 
 `agents` names the GitHub accounts your agents comment from. Jimothy treats their @-mentions of the human as questions from that role. An agent that posts under the human's own account is recognised by the opening of its comment instead (`Developer agent (session):`), and needs no entry here.
+
+`owner_login`, `people`, `coordinator` and the `sponsor` of each agent are the human's: they decide who counts as a person, whose agent an account is, and whose relayed answers count, so never add or change them; ask instead. A person may sponsor several agent accounts. Jimothy counts an agent's activity as its sponsor's, and shows it as agents, not people (docs/design/team-state.md, sections 4.2 and 11.1).
 
 ## asks/\<id\>.md
 
@@ -75,6 +82,7 @@ expected_at: null         # upcoming only: when you expect to need the answer
 needed_by: null           # optional: the real date the answer or action is needed by
 asked_by: claude-code
 role: developer            # optional: your role on the team (product-owner, developer, designer)
+to: alice                  # optional: GitHub login of the person who must answer; absent means the project's owner_login
 session: 8425c068
 cli_session: 7c1d2f0e-0000-4000-8000-0000000000aa   # optional: this session's Claude Code id, as the SessionStart hook printed it
 asked_at: 2026-10-07T16:52:00+03:00
@@ -119,6 +127,7 @@ Field rules:
 - `risk` and `holding` follow the risk rule in SKILL.md. `risk: irreversible` always means `holding: true` once the ask is `open`.
 - `assumed` is set only when `holding: false`, and must match one of the option ids.
 - `expected_at` is set only for `upcoming` asks. A rough time is fine; it places the ask on the timeline.
+- `to` is optional, and only for a question another person must answer on a team project (`people:` in `project.yaml`): their GitHub login. Leave it out for the human you work for. An ask `to` another person listed under `people:` never holds up the owner's board; it shows on the row as "Waiting on alice" until it is answered by that person. A `to` that is not a listed person (a typo, an agent account) is treated as the owner's.
 - `role` is optional: your role on the team, when the project runs role agents (`product-owner`, `developer`, `designer`, or the role your instructions name). Jimothy groups the human's questions by it, so set it whenever you have one.
 - `cli_session` is optional: the id of your Claude Code session, which the jimothy plugin's SessionStart hook prints (without the plugin, `scripts/jimothy-inbox.sh session-id` prints it). With the plugin, a `holding: true` ask carrying it is all the session needs to show as waiting. Jimothy also uses it to continue this very conversation in the background when the answer arrives and nobody has picked it up, so the agent that comes back already knows the context. Leave it out if the command prints nothing. Jimothy only uses it if it is a UUID and a transcript with that id exists for the folder the ask is in.
 - `needed_by` is optional, on any type and status. Set it only from a date that is actually known (a launch step, an expiring certificate, a client's deadline), never an invented one. `expected_at` says when you will reach the question; `needed_by` says when it is too late.
