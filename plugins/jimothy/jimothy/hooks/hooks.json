@@ -1,20 +1,25 @@
 {
-  "description": "Jimothy: keep this session's now/ file from start to end (task, wait on a holding ask), mark it waiting while a permission prompt is open and clear that once the session moves on, and record a reply that ends with a buried question (sending it back once), filing it as an ask if the session ends unanswered. All act only in projects with .planning/jimothy/.",
+  "description": "Jimothy: keep this session's now/ file from start to end (task, wait on a holding ask), mark it waiting while a permission prompt is open and clear that once the session moves on, and record a reply that ends with a buried question (sending it back once), filing it as an ask if the session ends unanswered. All act only in projects with .planning/jimothy/. When the Jimothy app is installed, each event is also handed to its local store (jimothy-cli), fail-open.",
   "hooks": {
     "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-session.sh", "timeout": 5 } ] }
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-session.sh", "timeout": 5 } ] },
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-cli.sh", "timeout": 5, "async": true } ] }
     ],
     "PermissionRequest": [
-      { "matcher": "", "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-permission-now.sh", "timeout": 5, "async": true } ] }
+      { "matcher": "", "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-permission-now.sh", "timeout": 5, "async": true } ] },
+      { "matcher": "", "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-cli.sh", "timeout": 5, "async": true } ] }
     ],
     "PostToolUse": [
-      { "matcher": "", "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-permission-clear.sh", "timeout": 5, "async": true } ] }
+      { "matcher": "", "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-permission-clear.sh", "timeout": 5, "async": true } ] },
+      { "matcher": "", "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-cli.sh", "timeout": 5, "async": true } ] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-session.sh", "timeout": 5, "async": true } ] }
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-session.sh", "timeout": 5, "async": true } ] },
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-cli.sh", "timeout": 5, "async": true } ] }
     ],
     "Stop": [
-      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-session.sh", "timeout": 10 } ] }
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-session.sh", "timeout": 10 } ] },
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-cli.sh", "timeout": 5, "async": true } ] }
     ],
     "SessionEnd": [
       { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/jimothy/hooks/jimothy-session.sh", "timeout": 5 } ] }

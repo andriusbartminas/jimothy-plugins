@@ -37,7 +37,7 @@ throwaway folder.
   `state: waiting` and `ask: <id>` while an `open` ask with `holding: true` names this session as
   `cli_session`, otherwise `state: running`, and clears a permission wait. It also records a buried
   question (below).
-- SessionEnd files a question still pending as an ask (below), then deletes the file. It reads no transcript and runs no git, so it stays fast.
+- SessionEnd files a question still pending as an ask (below), then deletes the file and hands the payload to the local store (below). It reads no transcript and runs no git, so it stays fast.
 
 The task is the in-progress item of the session's task list (TodoWrite, TaskCreate/TaskUpdate, or the
 desktop app's plan), read from the last 8 MB of the transcript; else the session title; else the
@@ -89,3 +89,17 @@ filed no ask after `question_at`, the hook writes `asks/<YYYYMMDD-HHMM>-<slug>.m
 the closing paragraph as `## Context`. It is created with `O_EXCL` (`-2`, `-3` on a clash) and never
 through a symlinked `asks/` folder or file. Code blocks are ignored, questions earlier in the reply are
 fine, and question text is stored only after the secret scrub (token-shaped runs become `[removed]`).
+
+## Local store (every event)
+
+When the Jimothy app is installed, it links `~/Library/Application Support/Jimothy/bin/jimothy-cli` to
+the copy in the app. `jimothy-cli.sh` hands each hook payload to `jimothy-cli hook`, which records
+sessions, waits and events in the app's local database, and at SessionStart and SessionEnd runs
+`jimothy-cli mirror` on the project (a worktree mirrors as its main checkout). It runs from its own
+async entries, so the file work above never waits on it; only SessionEnd calls it in line, from
+`jimothy-session.sh` after the file work, since the session is ending.
+
+The plugin does not ship the binary, and nothing above depends on it. If the path is not executable the
+script does nothing; the binary's output is discarded and its errors ignored, so a missing or broken
+binary changes nothing on the board, which still reads the files. `JIMOTHY_CLI` overrides the path, for
+`test-hooks.sh`.

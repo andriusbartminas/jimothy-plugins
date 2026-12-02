@@ -11,10 +11,20 @@ set -uo pipefail
 
 INPUT=$(cat || true)
 
-# Outside a Jimothy project do nothing at all, before any interpreter starts.
+# SessionEnd hands the payload to the local store in line, after the file work: the session is
+# ending, so an async entry might not finish. The other events reach it from their own async entries
+# in hooks.json. jimothy-cli.sh finds the project itself (a subfolder too), so this runs outside the
+# check below as well.
+event=$(printf '%s' "$INPUT" | grep -o '"hook_event_name" *: *"[^"\\]*"' | head -1 | sed 's/.*: *"//; s/"$//' || true)
+finish() {
+  [ "$event" = SessionEnd ] && printf '%s' "$INPUT" | "$(dirname "$0")/jimothy-cli.sh" >/dev/null 2>&1
+  exit 0
+}
+
+# Outside a Jimothy project do nothing else, before any interpreter starts.
 dir=$(printf '%s' "$INPUT" | grep -o '"cwd" *: *"[^"\\]*"' | head -1 | sed 's/.*: *"//; s/"$//' || true)
 dir=${dir:-${CLAUDE_PROJECT_DIR:-$PWD}}
-[ -d "$dir/.planning/jimothy" ] || exit 0
+[ -d "$dir/.planning/jimothy" ] || finish
 
 # -I keeps the project folder and PYTHON* variables off the import path.
 python3 -I - "$INPUT" <<'PY' || true
@@ -406,4 +416,4 @@ if event == "Stop" and field(text, "waiting_on") == "reply" and not data.get("st
     print(json.dumps({"decision": "block", "reason": REASON}))
 PY
 
-exit 0
+finish

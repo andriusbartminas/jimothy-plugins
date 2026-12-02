@@ -28,6 +28,21 @@ Follow this skill only when the repo has a `.planning/jimothy/` folder, its `CLA
 
 Each file has one owner: never edit `priorities.yaml`, and never touch an ask's answer fields or `## Answer`. Formats, field rules and examples are in [references/file-format.md](references/file-format.md); read it the first time you create any of these files in a session. Templates are in `assets/templates/`.
 
+## Jimothy's tools
+
+Where the `jimothy_*` tools are available (Claude Code, once the owner turns on Jimothy's tools in the app's setup), use them instead of writing these files by hand. They check the input, fill in your session, refuse duplicates and secrets, and show the work on the board at once.
+
+| Instead of | Use |
+|---|---|
+| Writing `asks/<id>.md` | `jimothy_ask` |
+| Closing an ask this session filed | `jimothy_close_ask` |
+| Writing `log/<date>-<session>.md` | `jimothy_log`, which also releases your claims |
+| Reading `priorities.yaml` to pick work | `jimothy_next_task`, which also claims the item so no other session takes it |
+| Looking for answers to asks this session filed | `jimothy_answers` |
+| Nothing: a one-line note on what you are doing now | `jimothy_status` |
+
+The rest of this skill still decides what to ask, close and log; the tools change only how it is written. The file rules stay the fallback: without the tools, or when a tool refuses because it is not a Jimothy project or cannot tell which session is calling, write the files as [references/file-format.md](references/file-format.md) says. When a tool refuses input as a secret, remove it and name where it lives; never write it by hand instead. `jimothy_ask` has no `task` or `assumed` field yet, so name the waiting work in `cost` and, for a reversible ask you carried on with, say in the context which option you went ahead with and what depends on it. `jimothy_answers` and `jimothy_close_ask` cover only asks this session filed: read `asks/` for the rest, and close an earlier session's ask by hand.
+
 ## Session routine
 
 ### 1. Start
@@ -36,7 +51,7 @@ Each file has one owner: never edit `priorities.yaml`, and never touch an ask's 
 2. In Claude Code with the jimothy plugin, the hooks keep `now/` and print your session id: use it as `cli_session` and `session` on your asks, and never write or delete `now/`. Without the plugin, follow the manual `now/` rule in file-format.md.
 3. Act on every `answered` ask first, including early answers to `upcoming` ones, and on replies to questions you asked on GitHub. If you carried on with an `assumed` option and the human chose differently, revisit that work before anything else.
 4. Re-check your own (`asked_by`, and `session` on a shared project) `open` and `upcoming` asks older than 24 hours: at this pace they are often overtaken, yet look as urgent as new ones. Bring each up to date or close it with a `## Resolution` saying why.
-5. Read `priorities.yaml` and take work from the top of `now`, then `next`. A `now` item that fixes tracking goes before anything else. A request in this chat wins over the file.
+5. Read `priorities.yaml` (or call `jimothy_next_task`) and take work from the top of `now`, then `next`. A `now` item that fixes tracking goes before anything else. A request in this chat wins over the file.
 6. With GSD, read the `.planning/STATE.md` frontmatter for the current position. Do not copy roadmap or state into Jimothy files.
 
 ### 2. During work
@@ -71,7 +86,7 @@ Before the session ends (goodbye, task done, a holding ask, or the context nearl
 1. Turn anything left for the human into an ask with a cost and options: something they must do is `type: task` with what they need in `## Prepared`, a choice is `type: decision`. A log line, chat message, PR body or "Next:" bullet is never enough; name the ask id where the log mentions it. Your PR needs no ask: Jimothy shows open PRs.
 2. Track every follow-up you defer ("left for later", "out of scope", "not in this PR"): a linked GitHub issue where the repo uses issues, otherwise a `followups.yaml` entry. Link each instead of only listing it.
 3. Close asks you have acted on, with `closed_at` and a one- or two-sentence `## Resolution`. A task answered `done` is the human's word, not proof: check the work where you can and say how; if it does not check out, leave it open and say what is missing in `## Prepared`.
-4. Write one log entry: a few plain bullets under Changed, Next and Stuck ("Stuck" names the holding ask; an empty section says "Nothing").
+4. Write one log entry (`jimothy_log` where available): a few plain bullets under Changed, Next and Stuck ("Stuck" names the holding ask; an empty section says "Nothing").
 5. With GSD, make sure the `STATE.md` frontmatter (status, stopped_at, last_activity, progress) is true; Jimothy shows it as the headline.
 6. If the project status or ship date changed, update `project.yaml`.
 
